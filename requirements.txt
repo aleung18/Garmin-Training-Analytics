@@ -1,0 +1,23 @@
+# Ingestion + warehouse
+fitdecode
+duckdb
+pandas
+pyarrow
+
+# Analysis + stats
+numpy
+scipy
+statsmodels
+scikit-learn
+
+# Visualization
+matplotlib
+plotly
+streamlit
+
+# External data (Open-Meteo weather)
+requests
+
+# Dev
+jupyterlab
+pytest

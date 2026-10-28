@@ -1,0 +1,23 @@
+# Personal training data — never commit
+# (ignore every file under data/, but keep the folders via .gitkeep)
+data/**
+!data/**/
+!data/**/.gitkeep
+*.fit
+*.duckdb
+*.duckdb.wal
+
+# Secrets
+.env
+**/.env
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+
+# macOS
+.DS_Store
