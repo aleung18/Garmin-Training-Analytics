@@ -4,6 +4,7 @@
 -- Four tables, from least to most detailed:
 --   activities (1 per FIT file) -> sessions -> laps
 --                                          \-> records
+-- plus ingest_log, the loader's audit trail.
 --
 -- Conventions
 --   * Keys are single VARCHAR columns built as "<part 1>_<part 2>" (no composite keys).
@@ -24,10 +25,29 @@
 -- then created parent-first so every REFERENCES target already exists.
 -- =====================================================================
 
+DROP TABLE IF EXISTS ingest_log;
 DROP TABLE IF EXISTS records;
 DROP TABLE IF EXISTS laps;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS activities;
+
+
+-- ---------------------------------------------------------------------
+-- ingest_log: one row per activity FIT file the loader attempted.
+-- Audit trail: what was loaded, what was skipped, and why.
+-- No foreign key to activities: failed files never get an activity row.
+-- ---------------------------------------------------------------------
+CREATE TABLE ingest_log (
+    source_file     VARCHAR NOT NULL,       -- file name only
+    source          VARCHAR NOT NULL,       -- 'bulk_export' or 'manual_addition'
+    status          VARCHAR NOT NULL CHECK (status IN ('loaded', 'duplicate', 'error')),
+    activity_id     VARCHAR,                -- NULL if the file couldn't be parsed
+    n_sessions      INTEGER,
+    n_laps          INTEGER,
+    n_records       INTEGER,
+    error           VARCHAR,                -- exception message, or why it was a duplicate
+    logged_at       TIMESTAMPTZ NOT NULL DEFAULT current_timestamp
+);
 
 
 -- ---------------------------------------------------------------------
