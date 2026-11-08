@@ -18,6 +18,7 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .pytest_cache/
+*.egg-info/
 
 # macOS
 .DS_Store
