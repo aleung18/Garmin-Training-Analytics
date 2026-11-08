@@ -25,6 +25,9 @@
 -- then created parent-first so every REFERENCES target already exists.
 -- =====================================================================
 
+-- Quality objects (sql/quality_checks.sql) reference sessions, so drop them first.
+DROP VIEW  IF EXISTS session_quality;
+DROP TABLE IF EXISTS quality_flags;
 DROP TABLE IF EXISTS ingest_log;
 DROP TABLE IF EXISTS records;
 DROP TABLE IF EXISTS laps;

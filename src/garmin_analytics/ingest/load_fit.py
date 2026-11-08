@@ -161,6 +161,8 @@ def main():
     parser.add_argument("--export-dir", type=Path, default=DEFAULT_EXPORT_DIR)
     parser.add_argument("--manual-dir", type=Path, default=DEFAULT_MANUAL_DIR)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
+    parser.add_argument("--skip-quality", action="store_true",
+                        help="don't run the data-quality checks after loading")
     args = parser.parse_args()
 
     start = time.time()
@@ -168,6 +170,15 @@ def main():
     rows, log = build_all_rows(files)
     write_warehouse(args.db, rows, log)
     print_summary(args.db)
+
+    if not args.skip_quality:
+        # Imported here: run_checks imports from this module, so a top-level
+        # import would be circular.
+        from garmin_analytics.quality import run_checks
+        print("\n=== Data quality ===")
+        run_checks.run_checks(args.db)
+        run_checks.print_summary(args.db)
+
     print(f"\nDone in {time.time() - start:.0f}s -> {args.db}")
 
 

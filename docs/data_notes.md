@@ -233,5 +233,68 @@ Connect stores the triathlon the same way as the JSON (parent + 5 legs), and the
   - *To confirm:* compare JSON `calories` ÷ 4.184 with the calories Connect shows for 2–3 more activities of different sports.
   - *Decision for now:* use FIT `total_calories` (kcal). Convert JSON `calories` before using it anywhere.
 - Whether strength workouts contain `set` messages (sets, reps, weight), which could become a `sets` table.
-- Whether record timestamps are unique within an activity (needed to decide the `records` primary key).
-- Whether other activities are also missing their FIT files. The by-sport comparison suggests only this one, but a full start-time match across **all** sports (not just running) would confirm it.
+- ~~Whether record timestamps are unique within an activity.~~ **Resolved:** no activity has a repeated record timestamp, and records are in time order in every file. `record_index` stays the key anyway (it doesn't depend on that property).
+- ~~Whether other activities are also missing their FIT files.~~ **Resolved (§8):** every one of the 661 warehouse sessions matches a JSON entry by start time, so only the May 4 run was missing.
+
+## 8. Warehouse verification (after the first full load)
+
+The loader (`python -m garmin_analytics.ingest.load_fit`) loads 657 activities, 661 sessions, 2,656 laps and 1,330,691 records, with 0 errors in `ingest_log`.
+
+**Counts.** 661 sessions = Connect's Lifetime Totals activity count. Sessions by sport match the counts in §3.
+
+**Integrity checks (all pass):**
+- `activities.num_sessions` equals the actual number of session rows for every activity.
+- Every lap falls in exactly one session's `[first_lap_index, first_lap_index + num_laps)` range.
+- The only records without a `lap_id` (289,609) belong to strength and HIIT sessions, which have no lap messages. Every record in a session that has laps is linked to one.
+- The 70.3 splits into 2,936 / 77 / 3,028 / 45 / 8,809 records (swim / T1 / bike / T2 / run), 14,895 in total, matching §4.
+
+**Time.** Total `total_timer_time_s` across sessions = 1,885,756 s = **523:49:16**, matching Connect's Lifetime Totals exactly.
+
+**Distance.** Total session distance = **2,037.75 mi**, vs. **2,039.07 mi** in Connect (and in the JSON, excluding the multisport parent). Matching each session to its JSON entry by start time (within 2 minutes; all 661 matched) shows the whole 1.32 mi gap comes from three treadmill runs:
+
+| Date (UTC) | FIT distance | JSON distance | Difference |
+|---|---|---|---|
+| 2025-03-25 | 4,842 m | 5,375 m | +533 m |
+| 2025-04-06 | 4,209 m | 5,198 m | +990 m |
+| 2025-09-11 | 4,628 m | 5,230 m | +602 m |
+| **Total** | | | **+2,124 m = 1.32 mi** |
+
+Treadmill distance comes from the watch's wrist-based estimate. These runs were most likely corrected in Connect afterward (treadmill "Calibrate and Save", or an edited distance), which updates Connect's summary but not the original FIT file. Every other session matches within 10 m.
+
+**Implication:** for treadmill runs, FIT distance (and therefore pace) is the watch's estimate. Analyses of pace should either exclude treadmill runs (`sub_sport = 'treadmill'`) or take distance from the JSON for them.
+
+**Stray file.** A single-activity download (`24657822017_ACTIVITY.fit`, the Oct 9 2026 run) had been left loose in `data/raw/garmin_export/`. The loader's duplicate check flagged it (same `activity_id` as a bulk-export file). The loader now only reads the bulk export from `DI-Connect-Uploaded-Files/`, so stray files there are ignored.
+
+## 9. Data quality (Phase 2)
+
+Checks live in `sql/quality_checks.sql` and run automatically at the end of the loader (or alone with `python -m garmin_analytics.quality.run_checks`). Results go into `quality_flags` (one row per session and check) and the `session_quality` view (flag counts plus a 0–100 score: −30 per error, −10 per warning, info is free).
+
+**Thresholds came from the data, not guesses.** Exploration before writing the checks:
+- HR is **never NULL** (0 of 1.33M records), so sensor problems show up as *implausible* or *frozen* values, not gaps. HR ranges 34–210 bpm.
+- Consecutive HR readings (≤2 s apart) change by 0 bpm at the median, 5 at p99, 13 at p99.9. A change of ≥30 bpm is rare (137 times) → `hr_spike`.
+- Identical HR for ≥60 s happens in only 3 sessions → `hr_flatline`.
+- Implied running speed between GPS points: p99.99 = 8.8 m/s; cycling max 15 m/s → per-sport limits (running 12, cycling 25, swimming 6, other 8 m/s).
+- Session distance matches record distance within 2% for every session that has record-level distance.
+- **Max HR 210 (2026-10-07 run) is not flagged on purpose:** HR climbs smoothly 201 → 210 over 6 s at the end of an effort, which looks real, not like a glitch.
+- **Rejected check — "cadence lock"** (optical HR latching onto step rate): running HR and cadence (in steps/min) both sit around 160–180, so they overlap naturally; HR was within 2 bpm of cadence on 7% of records in the median run. The check couldn't tell real readings from errors.
+
+**Results (661 sessions):**
+
+| Check | Severity | Sessions | What it means |
+|---|---|---|---|
+| `hr_spike` | warning | 86 | ≥30 bpm jump within 2 s (137 jumps total) |
+| `gps_jump` | warning | 24 | GPS points implying impossible speed (45 points) |
+| `gps_missing` | warning | 3 | GPS dropped out partway through an outdoor session |
+| `hr_flatline` | warning | 3 | HR frozen ≥60 s (longest: 430 s at 99 bpm, strength 2026-09-18) |
+| `lap_count_mismatch` | info | 202 | Strength/HIIT sessions claim 1 lap but write none (Garmin quirk) |
+| `estimated_distance` | info | 43 | No GPS: 20 treadmill, 11 indoor cycling, 2 track, 10 runs/walks recorded with GPS off |
+| `recording_gap` | info | 32 | Gaps of >60 s between records (40 gaps) |
+| `hr_out_of_range`, `distance_mismatch` | error | 0 | Guard checks: none found |
+
+**Scores:** 546 sessions (82.6%) score 100, 114 score 90–99, 1 scores 80. No session has an error.
+
+**Implications for analysis:**
+- Pace/speed analyses should exclude `estimated_distance` sessions (43), not only `sub_sport = 'treadmill'` (20): 10 outdoor-profile runs/walks had GPS off.
+- HR analyses can keep spike-flagged sessions (a handful of readings each) but should drop the flagged readings themselves or use medians.
+
+**Tested:** `tests/test_quality.py` injects an HR spike, an out-of-range HR, a 1 km GPS teleport and a 10% distance error into real data and checks each is flagged.

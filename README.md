@@ -39,8 +39,8 @@ pip install -r requirements.txt
 
 ## Roadmap
 
-- [ ] **Phase 1: Ingestion.** Parse FIT files into session / lap / record tables in DuckDB (see `docs/ingestion_guide.md`)
-- [ ] **Phase 2: Data quality.** Per-activity quality score, flagged GPS/HR anomalies, quality report
+- [x] **Phase 1: Ingestion.** Parse FIT files into session / lap / record tables in DuckDB (see `docs/ingestion_guide.md`). Build with `python -m garmin_analytics.ingest.load_fit`; verification in `docs/data_notes.md` §8
+- [x] **Phase 2: Data quality.** Per-session quality score, flagged GPS/HR anomalies (`sql/quality_checks.sql`); results in `docs/data_notes.md` §9
 - [ ] **Phase 3: Enrichment.** Wellness data (sleep, resting HR, HRV) and weather joined onto activities
 - [ ] **Phase 4: EDA + inference.** Descriptive stats, hypothesis tests with confidence intervals (e.g. heat vs. HR at fixed pace)
 - [ ] **Phase 5: Modeling.** Predict race/effort performance or next-day readiness; time-based train/test split
