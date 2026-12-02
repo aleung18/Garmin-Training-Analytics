@@ -35,7 +35,31 @@ docs/                  design notes (start with ingestion_guide.md)
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e .
 ```
+
+## Usage
+
+```bash
+python -m garmin_analytics.ingest.load_fit   # build the warehouse + run quality checks (~2.5 min)
+streamlit run dashboard/app.py               # open the dashboard
+python -m pytest                             # tests (data-dependent tests skip without the export)
+```
+
+## Dashboard
+
+A Streamlit + Plotly dashboard over the warehouse, with sport and date filters shared across four tabs:
+
+- **Overview**: weekly training time by sport, time by sport, monthly running mileage
+- **Running**: pace vs. heart rate and aerobic efficiency (meters per heartbeat) over time, for outdoor runs only (estimated-distance runs are excluded using the quality flags)
+- **Data Quality**: sessions flagged per check, quality-score distribution, and a filterable table of flagged sessions
+- **Activity Explorer**: heart rate and pace through any single session
+
+No GPS coordinates are displayed, so screenshots don't reveal locations.
+
+![Dashboard overview: weekly training time by sport](reports/figures/dashboard_overview.png)
+
+![Running tab: pace vs. heart rate and aerobic efficiency](reports/figures/dashboard_running.png)
 
 ## Roadmap
 
@@ -44,4 +68,4 @@ pip install -r requirements.txt
 - [ ] **Phase 3: Enrichment.** Wellness data (sleep, resting HR, HRV) and weather joined onto activities
 - [ ] **Phase 4: EDA + inference.** Descriptive stats, hypothesis tests with confidence intervals (e.g. heat vs. HR at fixed pace)
 - [ ] **Phase 5: Modeling.** Predict race/effort performance or next-day readiness; time-based train/test split
-- [ ] **Phase 6: Dashboard + write-up.** Streamlit dashboard and a short findings report
+- [ ] **Phase 6: Dashboard + write-up.** Streamlit dashboard (done: `dashboard/app.py`) and a short findings report
